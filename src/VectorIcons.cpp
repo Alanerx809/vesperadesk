@@ -241,38 +241,85 @@ void VectorIcons::drawIcon(
             break;
         }
 
-        case VectorIconType::AppGridClock: {
-            drawList->AddRect(ImVec2(x + s * 0.16f, y + s * 0.16f), ImVec2(x + s * 0.44f, y + s * 0.44f), primaryColor, 3.0f, 0, stroke);
-            drawList->AddRect(ImVec2(x + s * 0.56f, y + s * 0.16f), ImVec2(x + s * 0.84f, y + s * 0.44f), accentColor, 3.0f, 0, stroke);
-            drawList->AddRect(ImVec2(x + s * 0.16f, y + s * 0.56f), ImVec2(x + s * 0.44f, y + s * 0.84f), accentColor, 3.0f, 0, stroke);
-            ImVec2 clockCenter(x + s * 0.70f, y + s * 0.70f);
-            drawList->AddCircle(clockCenter, s * 0.16f, primaryColor, 16, stroke);
-            drawList->AddLine(clockCenter, ImVec2(clockCenter.x, clockCenter.y - s * 0.09f), accentColor, stroke * 0.9f);
-            drawList->AddLine(clockCenter, ImVec2(clockCenter.x + s * 0.07f, clockCenter.y), accentColor, stroke * 0.9f);
+        case VectorIconType::AppGrid: {
+            float cell = s * 0.28f;
+            drawList->AddRect(ImVec2(x + s * 0.16f, y + s * 0.16f), ImVec2(x + s * 0.16f + cell, y + s * 0.16f + cell), primaryColor, s * 0.06f, 0, stroke);
+            drawList->AddRect(ImVec2(x + s * 0.56f, y + s * 0.16f), ImVec2(x + s * 0.56f + cell, y + s * 0.16f + cell), accentColor, s * 0.06f, 0, stroke);
+            drawList->AddRect(ImVec2(x + s * 0.16f, y + s * 0.56f), ImVec2(x + s * 0.16f + cell, y + s * 0.56f + cell), accentColor, s * 0.06f, 0, stroke);
+            drawList->AddRect(ImVec2(x + s * 0.56f, y + s * 0.56f), ImVec2(x + s * 0.56f + cell, y + s * 0.56f + cell), primaryColor, s * 0.06f, 0, stroke);
+            break;
+        }
+
+        case VectorIconType::ClockTime: {
+            ImVec2 center(x + s * 0.50f, y + s * 0.50f);
+            drawList->AddCircle(center, s * 0.36f, primaryColor, 24, stroke);
+            drawList->AddLine(center, ImVec2(center.x, y + s * 0.28f), accentColor, stroke);
+            drawList->AddLine(center, ImVec2(x + s * 0.68f, center.y), accentColor, stroke);
+            break;
+        }
+
+        case VectorIconType::SearchGlass: {
+            ImVec2 center(x + s * 0.44f, y + s * 0.44f);
+            drawList->AddCircle(center, s * 0.26f, primaryColor, 20, stroke);
+            drawList->AddLine(ImVec2(x + s * 0.63f, y + s * 0.63f), ImVec2(x + s * 0.84f, y + s * 0.84f), accentColor, stroke * 1.1f);
             break;
         }
 
         case VectorIconType::RocketLaunch: {
             ImVec2 pts[3] = {
-                ImVec2(x + s * 0.26f, y + s * 0.20f),
+                ImVec2(x + s * 0.28f, y + s * 0.20f),
                 ImVec2(x + s * 0.82f, y + s * 0.50f),
-                ImVec2(x + s * 0.26f, y + s * 0.80f)
+                ImVec2(x + s * 0.28f, y + s * 0.80f)
             };
-            drawList->AddTriangleFilled(pts[0], pts[1], pts[2], accentColor);
+            drawList->AddTriangleFilled(pts[0], pts[1], pts[2], primaryColor);
             break;
         }
 
-        case VectorIconType::SearchMagnifier: {
-            ImVec2 center(x + s * 0.44f, y + s * 0.44f);
-            drawList->AddCircle(center, s * 0.24f, primaryColor, 18, stroke);
-            drawList->AddLine(ImVec2(x + s * 0.62f, y + s * 0.62f), ImVec2(x + s * 0.84f, y + s * 0.84f), accentColor, stroke * 1.1f);
+        case VectorIconType::ExternalLink: {
+            drawList->AddRect(ImVec2(x + s * 0.18f, y + s * 0.30f), ImVec2(x + s * 0.70f, y + s * 0.82f), primaryColor, s * 0.08f, 0, stroke);
+            drawList->AddLine(ImVec2(x + s * 0.48f, y + s * 0.52f), ImVec2(x + s * 0.84f, y + s * 0.16f), accentColor, stroke);
+            drawList->AddLine(ImVec2(x + s * 0.58f, y + s * 0.16f), ImVec2(x + s * 0.84f, y + s * 0.16f), accentColor, stroke);
+            drawList->AddLine(ImVec2(x + s * 0.84f, y + s * 0.16f), ImVec2(x + s * 0.84f, y + s * 0.42f), accentColor, stroke);
             break;
         }
 
-        case VectorIconType::RefreshScan: {
-            drawList->AddCircle(ImVec2(x + s * 0.50f, y + s * 0.50f), s * 0.30f, accentColor, 20, stroke);
-            drawList->AddLine(ImVec2(x + s * 0.50f, y + s * 0.20f), ImVec2(x + s * 0.66f, y + s * 0.14f), primaryColor, stroke);
-            drawList->AddLine(ImVec2(x + s * 0.50f, y + s * 0.20f), ImVec2(x + s * 0.62f, y + s * 0.34f), primaryColor, stroke);
+        case VectorIconType::CollectionFolder: {
+            drawList->AddRect(ImVec2(x + s * 0.14f, y + s * 0.26f), ImVec2(x + s * 0.86f, y + s * 0.82f), primaryColor, s * 0.10f, 0, stroke);
+            drawList->AddLine(ImVec2(x + s * 0.14f, y + s * 0.26f), ImVec2(x + s * 0.44f, y + s * 0.26f), accentColor, stroke * 1.4f);
+            break;
+        }
+
+        case VectorIconType::ScanRefresh: {
+            drawList->AddCircle(ImVec2(x + s * 0.50f, y + s * 0.50f), s * 0.32f, primaryColor, 20, stroke);
+            drawList->AddLine(ImVec2(x + s * 0.50f, y + s * 0.18f), ImVec2(x + s * 0.68f, y + s * 0.30f), accentColor, stroke);
+            break;
+        }
+
+        case VectorIconType::ImportFile: {
+            drawList->AddRect(ImVec2(x + s * 0.18f, y + s * 0.14f), ImVec2(x + s * 0.82f, y + s * 0.86f), primaryColor, s * 0.10f, 0, stroke);
+            drawList->AddLine(ImVec2(x + s * 0.50f, y + s * 0.28f), ImVec2(x + s * 0.50f, y + s * 0.68f), accentColor, stroke);
+            drawList->AddLine(ImVec2(x + s * 0.34f, y + s * 0.52f), ImVec2(x + s * 0.50f, y + s * 0.68f), accentColor, stroke);
+            drawList->AddLine(ImVec2(x + s * 0.66f, y + s * 0.52f), ImVec2(x + s * 0.50f, y + s * 0.68f), accentColor, stroke);
+            break;
+        }
+
+        case VectorIconType::EditPencil: {
+            drawList->AddLine(ImVec2(x + s * 0.24f, y + s * 0.76f), ImVec2(x + s * 0.74f, y + s * 0.26f), primaryColor, stroke * 1.2f);
+            drawList->AddLine(ImVec2(x + s * 0.64f, y + s * 0.18f), ImVec2(x + s * 0.82f, y + s * 0.36f), accentColor, stroke * 1.2f);
+            drawList->AddLine(ImVec2(x + s * 0.18f, y + s * 0.82f), ImVec2(x + s * 0.34f, y + s * 0.78f), accentColor, stroke);
+            break;
+        }
+
+        case VectorIconType::ImagePicture: {
+            drawList->AddRect(ImVec2(x + s * 0.14f, y + s * 0.20f), ImVec2(x + s * 0.86f, y + s * 0.80f), primaryColor, s * 0.10f, 0, stroke);
+            drawList->AddCircleFilled(ImVec2(x + s * 0.34f, y + s * 0.38f), s * 0.08f, accentColor);
+            ImVec2 m1(x + s * 0.22f, y + s * 0.72f);
+            ImVec2 m2(x + s * 0.46f, y + s * 0.48f);
+            ImVec2 m3(x + s * 0.62f, y + s * 0.62f);
+            ImVec2 m4(x + s * 0.72f, y + s * 0.50f);
+            ImVec2 m5(x + s * 0.82f, y + s * 0.72f);
+            ImVec2 ridge[5] = { m1, m2, m3, m4, m5 };
+            drawList->AddPolyline(ridge, 5, accentColor, 0, stroke);
             break;
         }
     }

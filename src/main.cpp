@@ -1,8 +1,9 @@
-#include "AppLauncher.hpp"
+#include "AppCatalog.hpp"
 #include "AppTheme.hpp"
 #include "ClipboardMonitor.hpp"
-#include "DatabaseManager.hpp"
+#include "DataStorage.hpp"
 #include "MainWindow.hpp"
+#include "ResourceWatchdog.hpp"
 
 #include <d3d11.h>
 #include <dwmapi.h>
@@ -14,6 +15,7 @@
 #include <shlobj.h>
 #include <windows.h>
 #include <cstring>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -36,6 +38,19 @@ VesperaDesk::ClipboardMonitor* g_clipboardMonitor = nullptr;
 VesperaDesk::MainWindow* g_mainWindow = nullptr;
 NOTIFYICONDATAW g_trayIconData{};
 HICON g_appIcon = nullptr;
+
+std::filesystem::path resolvePersistentStorageDirectory() {
+    PWSTR appDataPath = nullptr;
+    std::filesystem::path baseDir;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &appDataPath)) && appDataPath != nullptr) {
+        baseDir = std::filesystem::path(appDataPath) / "VesperaDesk";
+        CoTaskMemFree(appDataPath);
+    } else {
+        baseDir = std::filesystem::temp_directory_path() / "VesperaDeskData";
+    }
+    std::filesystem::create_directories(baseDir);
+    return baseDir;
+}
 
 HICON createProceduralBrandIcon() {
     const int size = 32;
@@ -308,16 +323,6 @@ LRESULT WINAPI windowProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     return DefWindowProcW(hWnd, msg, wParam, lParam);
 }
 
-std::filesystem::path resolvePersistentDataDirectory() {
-    PWSTR appDataPath = nullptr;
-    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &appDataPath))) {
-        std::filesystem::path baseDir(appDataPath);
-        CoTaskMemFree(appDataPath);
-        return baseDir / "VesperaDesk";
-    }
-    return std::filesystem::temp_directory_path() / "VesperaDeskData";
-}
-
 }
 
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
@@ -365,7 +370,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
         WS_POPUP | WS_THICKFRAME | WS_MINIMIZEBOX,
         120,
         120,
-        1160,
+        1180,
         740,
         nullptr,
         nullptr,
@@ -389,13 +394,14 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     AddClipboardFormatListener(windowHandle);
     setupTrayIcon(windowHandle, g_appIcon);
 
-    std::filesystem::path dataDir = resolvePersistentDataDirectory();
-    VesperaDesk::DatabaseManager databaseManager(dataDir / "vesperadesk.db");
-    VesperaDesk::AppLauncher appLauncher(g_d3dDevice, databaseManager);
-
-    std::filesystem::path shelfCachePath = std::filesystem::temp_directory_path() / "VesperaDeskShelf";
+    std::filesystem::path persistentDir = resolvePersistentStorageDirectory();
+    std::filesystem::path shelfCachePath = persistentDir / "ShelfCache";
     VesperaDesk::ClipboardMonitor clipboardMonitor(shelfCachePath);
     g_clipboardMonitor = &clipboardMonitor;
+
+    VesperaDesk::DataStorage dataStorage(persistentDir / "Database");
+    VesperaDesk::AppCatalog appCatalog(g_d3dDevice, dataStorage);
+    VesperaDesk::ResourceWatchdog resourceWatchdog;
 
     if (!pendingSaveFile.empty()) {
         clipboardMonitor.addDroppedFile(std::filesystem::path(pendingSaveFile));
@@ -419,7 +425,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     ImGui_ImplWin32_Init(windowHandle);
     ImGui_ImplDX11_Init(g_d3dDevice, g_d3dDeviceContext);
 
-    VesperaDesk::MainWindow mainWindow(windowHandle, clipboardMonitor, databaseManager, appLauncher);
+    VesperaDesk::MainWindow mainWindow(windowHandle, clipboardMonitor, dataStorage, appCatalog, resourceWatchdog);
     g_mainWindow = &mainWindow;
 
     const float clearColor[4] = { 0.039f, 0.047f, 0.059f, 1.00f };
@@ -457,6 +463,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
         g_swapChain->Present(1, 0);
     }
 
+    dataStorage.saveAll();
     removeTrayIcon();
     RemoveClipboardFormatListener(windowHandle);
     ImGui_ImplDX11_Shutdown();

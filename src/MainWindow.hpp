@@ -1,12 +1,12 @@
 #pragma once
 
-#include "AppLauncher.hpp"
+#include "AppCatalog.hpp"
 #include "ClipboardMonitor.hpp"
-#include "DatabaseManager.hpp"
+#include "DataStorage.hpp"
+#include "ResourceWatchdog.hpp"
 #include "VectorIcons.hpp"
 #include <windows.h>
 #include <chrono>
-#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -14,7 +14,7 @@ namespace VesperaDesk {
 
 enum class ModuleType {
     ShelfAndClipboard,
-    AppDeckAndClock,
+    AppHubAndClock,
     DevLauncher,
     Scratchpad,
     FileDeduplicator,
@@ -25,11 +25,8 @@ struct WorkspaceTab {
     std::size_t id;
     std::string title;
     ModuleType moduleType;
-    std::int64_t activeNoteId = 0;
-    char noteTitleBuffer[128] = "Nowa notatka";
+    std::size_t boundNoteId = 0;
     std::string scratchpadContent;
-    bool notePinnedToOverlay = false;
-    bool markdownPreviewMode = false;
 };
 
 class MainWindow {
@@ -37,8 +34,9 @@ public:
     MainWindow(
         HWND windowHandle,
         ClipboardMonitor& clipboardMonitor,
-        DatabaseManager& databaseManager,
-        AppLauncher& appLauncher
+        DataStorage& dataStorage,
+        AppCatalog& appCatalog,
+        ResourceWatchdog& resourceWatchdog
     );
 
     void renderFrame();
@@ -49,36 +47,17 @@ public:
 private:
     HWND windowHandle_;
     ClipboardMonitor& clipboardMonitor_;
-    DatabaseManager& databaseManager_;
-    AppLauncher& appLauncher_;
+    DataStorage& dataStorage_;
+    AppCatalog& appCatalog_;
+    ResourceWatchdog& resourceWatchdog_;
 
     std::vector<WorkspaceTab> tabs_;
     std::size_t activeTabId_ = 1;
     std::size_t nextTabId_ = 1;
 
-    std::vector<DevProject> projects_;
-    char newProjectName_[128] = "";
-    char newProjectDesc_[256] = "";
-    char newProjectTags_[128] = "C++20, ImGui";
-    char newProjectPath_[512] = "";
-    char newProjectRepo_[256] = "https://github.com/";
-
-    std::vector<SavedNote> savedNotes_;
-
-    char appSearchBuffer_[128] = "";
-    std::string selectedAppCategory_ = "Wszystkie";
-    std::string selectedAppCollection_ = "Wszystkie";
-    char newAppNameBuffer_[128] = "";
-    char newAppPathBuffer_[512] = "";
-    char newAppCategoryBuffer_[64] = "";
-    char newAppCollectionBuffer_[64] = "Ulubione";
-    std::int64_t editingAppId_ = 0;
-    char editAppCategoryBuffer_[64] = "";
-    char editAppCollectionBuffer_[64] = "";
-
     bool overlayMode_ = false;
     bool fullscreenMode_ = false;
-    RECT windowedRestoreRect_{ 120, 120, 1280, 860 };
+    RECT windowedRestoreRect_{ 120, 120, 1260, 840 };
 
     int retentionOptionIndex_ = 1;
     bool removeAfterDragOut_ = false;
@@ -90,17 +69,57 @@ private:
 
     std::chrono::steady_clock::time_point startupTime_;
 
+    // Dev Launcher state (Add & Edit & Scan)
+    std::size_t editingProjectId_ = 0;
+    char newProjectName_[128] = {};
+    char newProjectDesc_[256] = {};
+    char newProjectTags_[128] = {};
+    int newProjectStatusIdx_ = 0;
+    char newProjectPath_[512] = {};
+    char newProjectRepo_[512] = {};
+    char newProjectIconPath_[512] = {};
+    bool showAddProjectModal_ = false;
+    std::string projectScanStatusMessage_;
+
+    // Scratchpad state
+    std::size_t selectedNoteId_ = 1;
+    char newNoteTitle_[128] = {};
+    bool scratchpadPreviewMarkdown_ = false;
+
+    // App Hub state
+    char appSearchQuery_[128] = {};
+    std::string selectedAppCategory_ = "Wszystkie";
+    std::size_t selectedCollectionId_ = 0;
+    char newCollectionName_[96] = {};
+    char newCustomAppName_[128] = {};
+    char newCustomAppPath_[512] = {};
+    char newCustomAppIconPath_[512] = {};
+    int newCustomAppCategoryIdx_ = 1;
+    bool showAddAppModal_ = false;
+
+    // Resource Watchdog state (Stage 3)
+    char processSearchQuery_[128] = {};
+    int processSortMode_ = 0; // 0 = RAM desc, 1 = CPU desc, 2 = Name asc
+    float watchdogRamThreshold_ = 85.0f;
+    float watchdogCpuThreshold_ = 85.0f;
+
     void openNewTab(ModuleType moduleType);
     void closeTab(std::size_t tabId);
     WorkspaceTab* findActiveTab();
     const char* getModuleDefaultTitle(ModuleType moduleType) const;
     VectorIconType getModuleIcon(ModuleType moduleType) const;
 
-    void refreshProjectsFromDb();
-    void refreshNotesFromDb();
-    void loadNoteIntoTab(WorkspaceTab& tab, const SavedNote& note);
+    bool drawIconButton(
+        const char* id,
+        VectorIconType icon,
+        const char* tooltip,
+        float size = 28.0f,
+        bool active = false,
+        ImU32 accentOverride = IM_COL32(56, 189, 248, 255)
+    );
 
-    bool drawIconButton(const char* id, VectorIconType icon, const char* tooltip, float size = 28.0f, bool active = false);
+    void resetProjectForm();
+    void beginEditProject(const DevProject& proj);
 
     void renderSplashScreen(float progress);
     void renderCustomTitleBar();
@@ -108,7 +127,7 @@ private:
     void renderWorkspaceTabBar();
     void renderOverlayView();
     void renderShelfModule();
-    void renderAppDeckAndClockModule();
+    void renderAppHubModule();
     void renderDevLauncherModule();
     void renderScratchpadModule(WorkspaceTab& tab);
     void renderDeduplicatorModule();

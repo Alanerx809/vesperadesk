@@ -50,6 +50,23 @@ void ClipboardMonitor::captureCurrentClipboardText() {
     CloseClipboard();
 }
 
+void ClipboardMonitor::addPinnedTextNote(const std::string& noteText) {
+    if (noteText.empty()) {
+        return;
+    }
+    std::string meta = "Pinned Note | " + formatCurrentTimestamp();
+    items_.insert(items_.begin(), ShelfItem{
+        nextId_++,
+        ShelfItemType::Text,
+        noteText,
+        buildPreviewLabel(noteText),
+        "NOTE",
+        meta,
+        true,
+        std::chrono::system_clock::now()
+    });
+}
+
 void ClipboardMonitor::addDroppedFile(const std::filesystem::path& filePath) {
     if (!std::filesystem::exists(filePath) || std::filesystem::is_directory(filePath)) {
         return;

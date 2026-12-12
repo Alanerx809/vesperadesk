@@ -23,10 +23,16 @@ enum class VectorIconType {
     WatchdogPulse,
     DevCode,
     ScratchpadNote,
-    AppGridClock,
+    AppGrid,
+    ClockTime,
+    SearchGlass,
     RocketLaunch,
-    SearchMagnifier,
-    RefreshScan
+    ExternalLink,
+    CollectionFolder,
+    ScanRefresh,
+    ImportFile,
+    EditPencil,
+    ImagePicture
 };
 
 class VectorIcons {

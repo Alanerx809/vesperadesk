@@ -29,6 +29,7 @@ public:
     explicit ClipboardMonitor(const std::filesystem::path& storageDirectory);
 
     void captureCurrentClipboardText();
+    void addPinnedTextNote(const std::string& noteText);
     void addDroppedFile(const std::filesystem::path& filePath);
     void togglePin(std::size_t itemId);
     void removeItem(std::size_t itemId);

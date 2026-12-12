@@ -1,23 +1,16 @@
-# Foldery budowania (CMake, Meson, itp.)
 build/
 cmake-build-*/
 out/
-
-# Skompilowane pliki obiektowe
 *.o
 *.obj
 *.ko
 *.elf
-
-# Pliki wykonywalne i aplikacje
 *.exe
 *.out
 *.app
 *.i*86
 *.x86_64
 *.hex
-
-# Biblioteki statyczne i dynamiczne
 *.lib
 *.a
 *.la
@@ -26,24 +19,16 @@ out/
 *.so
 *.so.*
 *.dylib
-
-# Pliki prekompilowanych nagłówków
 *.gch
 *.pch
-
-# Pliki debugowania
 *.pdb
 *.ilk
 *.dSYM/
-
-# Popularne IDE i edytory (VS Code, CLion, Visual Studio)
 .vscode/
 .idea/
 .vs/
 *.user
 *.suo
 *.sln.docstates
-
-# Pliki tymczasowe systemów operacyjnych
 .DS_Store
 Thumbs.db
