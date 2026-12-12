@@ -2,18 +2,69 @@
 #include "OutboundDragDrop.hpp"
 #include <imgui.h>
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <ctime>
 
 namespace VesperaDesk {
 
-MainWindow::MainWindow(HWND windowHandle, ClipboardMonitor& clipboardMonitor)
+namespace {
+
+std::string toLowerText(const std::string& input) {
+    std::string output;
+    output.reserve(input.size());
+    for (unsigned char ch : input) {
+        output.push_back(static_cast<char>(std::tolower(ch)));
+    }
+    return output;
+}
+
+}
+
+MainWindow::MainWindow(
+    HWND windowHandle,
+    ClipboardMonitor& clipboardMonitor,
+    DatabaseManager& databaseManager,
+    AppLauncher& appLauncher
+)
     : windowHandle_(windowHandle),
       clipboardMonitor_(clipboardMonitor),
+      databaseManager_(databaseManager),
+      appLauncher_(appLauncher),
       startupTime_(std::chrono::steady_clock::now()) {
     contextMenuRegistered_ = clipboardMonitor_.isContextMenuRegistered();
+    refreshProjectsFromDb();
+    refreshNotesFromDb();
+
+    openNewTab(ModuleType::AppDeckAndClock);
     openNewTab(ModuleType::ShelfAndClipboard);
+    openNewTab(ModuleType::DevLauncher);
     openNewTab(ModuleType::Scratchpad);
+
+    if (!savedNotes_.empty()) {
+        loadNoteIntoTab(tabs_.back(), savedNotes_.front());
+    }
     activeTabId_ = tabs_.front().id;
+}
+
+void MainWindow::refreshProjectsFromDb() {
+    projects_ = databaseManager_.loadProjects();
+}
+
+void MainWindow::refreshNotesFromDb() {
+    savedNotes_ = databaseManager_.loadNotes();
+}
+
+void MainWindow::loadNoteIntoTab(WorkspaceTab& tab, const SavedNote& note) {
+    tab.activeNoteId = note.id;
+    std::strncpy(tab.noteTitleBuffer, note.title.c_str(), sizeof(tab.noteTitleBuffer) - 1);
+    tab.noteTitleBuffer[sizeof(tab.noteTitleBuffer) - 1] = '\0';
+    tab.scratchpadContent.assign(32768, '\0');
+    std::size_t copyLen = std::min(note.content.size(), tab.scratchpadContent.size() - 1);
+    std::memcpy(tab.scratchpadContent.data(), note.content.data(), copyLen);
+    tab.notePinnedToOverlay = note.pinnedToOverlay;
 }
 
 void MainWindow::renderFrame() {
@@ -61,17 +112,20 @@ void MainWindow::renderFrame() {
                 case ModuleType::ShelfAndClipboard:
                     renderShelfModule();
                     break;
-                case ModuleType::FileDeduplicator:
-                    renderDeduplicatorModule();
-                    break;
-                case ModuleType::ResourceWatchdog:
-                    renderWatchdogModule();
+                case ModuleType::AppDeckAndClock:
+                    renderAppDeckAndClockModule();
                     break;
                 case ModuleType::DevLauncher:
                     renderDevLauncherModule();
                     break;
                 case ModuleType::Scratchpad:
                     renderScratchpadModule(*currentTab);
+                    break;
+                case ModuleType::FileDeduplicator:
+                    renderDeduplicatorModule();
+                    break;
+                case ModuleType::ResourceWatchdog:
+                    renderWatchdogModule();
                     break;
             }
         }
@@ -110,7 +164,7 @@ void MainWindow::openNewTab(ModuleType moduleType) {
     newTab.id = nextTabId_++;
     newTab.moduleType = moduleType;
     newTab.title = std::string(getModuleDefaultTitle(moduleType)) + " #" + std::to_string(newTab.id);
-    newTab.scratchpadContent.resize(16384, '\0');
+    newTab.scratchpadContent.resize(32768, '\0');
     tabs_.push_back(std::move(newTab));
     activeTabId_ = tabs_.back().id;
 }
@@ -143,10 +197,11 @@ WorkspaceTab* MainWindow::findActiveTab() {
 const char* MainWindow::getModuleDefaultTitle(ModuleType moduleType) const {
     switch (moduleType) {
         case ModuleType::ShelfAndClipboard: return "Shelf";
+        case ModuleType::AppDeckAndClock: return "Desktop";
+        case ModuleType::DevLauncher: return "Projects";
+        case ModuleType::Scratchpad: return "Notes";
         case ModuleType::FileDeduplicator: return "Deduplicator";
         case ModuleType::ResourceWatchdog: return "Watchdog";
-        case ModuleType::DevLauncher: return "Projects";
-        case ModuleType::Scratchpad: return "Note";
     }
     return "Tab";
 }
@@ -154,10 +209,11 @@ const char* MainWindow::getModuleDefaultTitle(ModuleType moduleType) const {
 VectorIconType MainWindow::getModuleIcon(ModuleType moduleType) const {
     switch (moduleType) {
         case ModuleType::ShelfAndClipboard: return VectorIconType::FolderShelf;
-        case ModuleType::FileDeduplicator: return VectorIconType::Deduplicator;
-        case ModuleType::ResourceWatchdog: return VectorIconType::WatchdogPulse;
+        case ModuleType::AppDeckAndClock: return VectorIconType::AppGridClock;
         case ModuleType::DevLauncher: return VectorIconType::DevCode;
         case ModuleType::Scratchpad: return VectorIconType::ScratchpadNote;
+        case ModuleType::FileDeduplicator: return VectorIconType::Deduplicator;
+        case ModuleType::ResourceWatchdog: return VectorIconType::WatchdogPulse;
     }
     return VectorIconType::FileDocument;
 }
@@ -178,7 +234,6 @@ bool MainWindow::drawIconButton(
     }
 
     ImVec2 itemMin = ImGui::GetItemRectMin();
-    ImVec2 itemMax = ImGui::GetItemRectMax();
     float iconSize = size * 0.62f;
     ImVec2 iconPos(
         itemMin.x + (size - iconSize) * 0.5f,
@@ -234,10 +289,10 @@ void MainWindow::renderSplashScreen(float progress) {
     ImGui::TextColored(ImVec4(0.941f, 0.957f, 0.984f, 1.0f), "%s", brandTitle);
 
     const char* statusText = (progress < 0.35f)
-        ? "Initializing DirectX 11 Pipeline..."
+        ? "Initializing DirectX 11 & SQLite Engine..."
         : (progress < 0.75f)
-            ? "Mounting Background Clipboard & Drop-Zone..."
-            : "Preparing Multi-Tab Workspace...";
+            ? "Indexing Installed Apps & Dev Projects..."
+            : "Mounting Multi-Tab Workspace...";
     ImVec2 statusSize = ImGui::CalcTextSize(statusText);
     ImGui::SetCursorScreenPos(ImVec2(center.x - statusSize.x * 0.5f, center.y + 88.0f));
     ImGui::TextDisabled("%s", statusText);
@@ -276,7 +331,7 @@ void MainWindow::renderCustomTitleBar() {
 
     if (!overlayMode_) {
         ImGui::SameLine();
-        ImGui::TextColored(ImVec4(0.220f, 0.741f, 0.973f, 1.0f), "WORKSPACE");
+        ImGui::TextColored(ImVec4(0.220f, 0.741f, 0.973f, 1.0f), "DESKTOP & WORKSPACE");
     }
 
     float buttonSize = 28.0f;
@@ -333,13 +388,13 @@ void MainWindow::renderCustomTitleBar() {
 }
 
 void MainWindow::renderNavigationSidebar() {
-    ImGui::BeginChild("Sidebar", ImVec2(215.0f, 0.0f), true);
+    ImGui::BeginChild("Sidebar", ImVec2(220.0f, 0.0f), true);
 
     ImGui::TextDisabled("MODULES");
     ImGui::Spacing();
 
     WorkspaceTab* activeTab = findActiveTab();
-    ModuleType currentModule = (activeTab != nullptr) ? activeTab->moduleType : ModuleType::ShelfAndClipboard;
+    ModuleType currentModule = (activeTab != nullptr) ? activeTab->moduleType : ModuleType::AppDeckAndClock;
 
     auto drawNavRow = [this, currentModule](const char* label, ModuleType moduleType) {
         bool selected = (currentModule == moduleType);
@@ -370,11 +425,12 @@ void MainWindow::renderNavigationSidebar() {
         }
     };
 
+    drawNavRow("      Desktop & Clock", ModuleType::AppDeckAndClock);
     drawNavRow("      Drop-Zone Shelf", ModuleType::ShelfAndClipboard);
+    drawNavRow("      Dev Launcher", ModuleType::DevLauncher);
+    drawNavRow("      Scratchpad Notes", ModuleType::Scratchpad);
     drawNavRow("      Deduplicator", ModuleType::FileDeduplicator);
     drawNavRow("      Watchdog", ModuleType::ResourceWatchdog);
-    drawNavRow("      Dev Launcher", ModuleType::DevLauncher);
-    drawNavRow("      Scratchpad", ModuleType::Scratchpad);
 
     ImGui::SetCursorPosY(ImGui::GetWindowHeight() - 88.0f);
     ImGui::Separator();
@@ -430,7 +486,7 @@ void MainWindow::renderWorkspaceTabBar() {
     }
 
     if (drawIconButton("##AddNewTab", VectorIconType::PlusAdd, "New Tab", 32.0f, false)) {
-        openNewTab(ModuleType::ShelfAndClipboard);
+        openNewTab(ModuleType::AppDeckAndClock);
     }
 
     ImGui::EndChild();
@@ -441,6 +497,22 @@ void MainWindow::renderOverlayView() {
 
     ImGui::Checkbox("Auto-remove after drag out", &removeAfterDragOut_);
     ImGui::Separator();
+
+    bool hasPinnedNotes = false;
+    for (const auto& note : savedNotes_) {
+        if (note.pinnedToOverlay) {
+            hasPinnedNotes = true;
+            ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.220f, 0.741f, 0.973f, 1.00f));
+            ImGui::BeginChild(("PinnedNoteOverlay_" + std::to_string(note.id)).c_str(), ImVec2(0.0f, 74.0f), true);
+            ImGui::TextColored(ImVec4(0.220f, 0.741f, 0.973f, 1.0f), "%s", note.title.c_str());
+            ImGui::TextWrapped("%s", note.content.c_str());
+            ImGui::EndChild();
+            ImGui::PopStyleColor();
+        }
+    }
+    if (hasPinnedNotes) {
+        ImGui::Separator();
+    }
 
     const auto& items = clipboardMonitor_.getItems();
     float availWidth = ImGui::GetContentRegionAvail().x;
@@ -500,6 +572,439 @@ void MainWindow::renderOverlayView() {
 
     if (pendingRemoveId != 0) {
         clipboardMonitor_.removeItem(pendingRemoveId);
+    }
+
+    ImGui::EndChild();
+}
+
+void MainWindow::renderAppDeckAndClockModule() {
+    std::time_t now = std::time(nullptr);
+    std::tm localTime{};
+    localtime_s(&localTime, &now);
+
+    char timeBuffer[32] = {};
+    std::strftime(timeBuffer, sizeof(timeBuffer), "%H:%M:%S", &localTime);
+
+    char dateBuffer[64] = {};
+    std::strftime(dateBuffer, sizeof(dateBuffer), "%A, %d.%m.%Y", &localTime);
+
+    ImGui::BeginChild("DesktopClockHeader", ImVec2(0.0f, 88.0f), true);
+    ImGui::SetWindowFontScale(2.15f);
+    ImGui::TextColored(ImVec4(0.220f, 0.741f, 0.973f, 1.0f), "%s", timeBuffer);
+    ImGui::SetWindowFontScale(1.0f);
+    ImGui::TextDisabled("%s", dateBuffer);
+
+    ImGui::SameLine(ImGui::GetWindowWidth() - 430.0f);
+    ImGui::SetCursorPosY(24.0f);
+    ImGui::SetNextItemWidth(250.0f);
+    ImGui::InputTextWithHint("##SearchApps", "Szukaj aplikacji...", appSearchBuffer_, sizeof(appSearchBuffer_));
+
+    ImGui::SameLine();
+    if (ImGui::Button("Skanuj PC", ImVec2(95.0f, 28.0f))) {
+        appLauncher_.scanInstalledApplications();
+    }
+
+    ImGui::SameLine();
+    if (ImGui::Button("+ Dodaj", ImVec2(65.0f, 28.0f))) {
+        ImGui::OpenPopup("AddDesktopAppModal");
+    }
+    ImGui::EndChild();
+
+    if (ImGui::BeginPopupModal("AddDesktopAppModal", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::TextColored(ImVec4(0.220f, 0.741f, 0.973f, 1.0f), "DODAJ WLASNA APLIKACJE DO PULPITU");
+        ImGui::Separator();
+
+        ImGui::InputText("Nazwa aplikacji", newAppNameBuffer_, sizeof(newAppNameBuffer_));
+        ImGui::InputText("Sciezka (.exe / .lnk)", newAppPathBuffer_, sizeof(newAppPathBuffer_));
+        ImGui::SameLine();
+        if (ImGui::Button("Przegladaj...")) {
+            std::filesystem::path chosen = AppLauncher::browseForExecutableOrShortcut(windowHandle_);
+            if (!chosen.empty()) {
+                auto u8Path = chosen.u8string();
+                std::strncpy(newAppPathBuffer_, reinterpret_cast<const char*>(u8Path.data()), sizeof(newAppPathBuffer_) - 1);
+                if (newAppNameBuffer_[0] == '\0') {
+                    auto u8Stem = chosen.stem().u8string();
+                    std::strncpy(newAppNameBuffer_, reinterpret_cast<const char*>(u8Stem.data()), sizeof(newAppNameBuffer_) - 1);
+                }
+            }
+        }
+        ImGui::InputText("Kategoria (puste = auto)", newAppCategoryBuffer_, sizeof(newAppCategoryBuffer_));
+        ImGui::InputText("Kolekcja", newAppCollectionBuffer_, sizeof(newAppCollectionBuffer_));
+
+        ImGui::Separator();
+        if (ImGui::Button("Zapisz na pulpicie", ImVec2(150.0f, 30.0f))) {
+            if (newAppPathBuffer_[0] != '\0') {
+                std::filesystem::path appPath(reinterpret_cast<const char8_t*>(newAppPathBuffer_));
+                appLauncher_.addManualApplication(newAppNameBuffer_, appPath, newAppCategoryBuffer_, newAppCollectionBuffer_);
+                newAppNameBuffer_[0] = '\0';
+                newAppPathBuffer_[0] = '\0';
+                newAppCategoryBuffer_[0] = '\0';
+                ImGui::CloseCurrentPopup();
+            }
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Anuluj", ImVec2(100.0f, 30.0f))) {
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+
+    if (ImGui::BeginPopupModal("EditAppCollectionModal", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::TextColored(ImVec4(0.220f, 0.741f, 0.973f, 1.0f), "PRZYPISZ KATEGORIE I KOLEKCJE");
+        ImGui::Separator();
+        ImGui::InputText("Kategoria", editAppCategoryBuffer_, sizeof(editAppCategoryBuffer_));
+        ImGui::InputText("Kolekcja", editAppCollectionBuffer_, sizeof(editAppCollectionBuffer_));
+        ImGui::Separator();
+        if (ImGui::Button("Zapisz zmiany", ImVec2(130.0f, 28.0f))) {
+            appLauncher_.updateAppMetadata(editingAppId_, editAppCategoryBuffer_, editAppCollectionBuffer_);
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Zamknij", ImVec2(90.0f, 28.0f))) {
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+
+    ImGui::Spacing();
+    ImGui::TextDisabled("KATEGORIE:");
+    ImGui::SameLine();
+    for (const auto& category : appLauncher_.getAvailableCategories()) {
+        bool isSelected = (selectedAppCategory_ == category);
+        if (isSelected) {
+            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.145f, 0.388f, 0.922f, 1.00f));
+        }
+        if (ImGui::Button((category + "##CatFilter").c_str())) {
+            selectedAppCategory_ = category;
+        }
+        if (isSelected) {
+            ImGui::PopStyleColor();
+        }
+        ImGui::SameLine();
+    }
+    ImGui::NewLine();
+
+    ImGui::TextDisabled("KOLEKCJE:");
+    ImGui::SameLine();
+    for (const auto& collection : appLauncher_.getAvailableCollections()) {
+        bool isSelected = (selectedAppCollection_ == collection);
+        if (isSelected) {
+            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.145f, 0.388f, 0.922f, 1.00f));
+        }
+        if (ImGui::Button((collection + "##ColFilter").c_str())) {
+            selectedAppCollection_ = collection;
+        }
+        if (isSelected) {
+            ImGui::PopStyleColor();
+        }
+        ImGui::SameLine();
+    }
+    ImGui::NewLine();
+    ImGui::Separator();
+
+    std::string searchLower = toLowerText(appSearchBuffer_);
+    const auto& allApps = appLauncher_.getApps();
+
+    std::vector<const DesktopAppEntry*> filteredApps;
+    for (const auto& app : allApps) {
+        if (selectedAppCategory_ != "Wszystkie" && app.category != selectedAppCategory_) {
+            continue;
+        }
+        if (selectedAppCollection_ != "Wszystkie" && app.collectionName != selectedAppCollection_) {
+            continue;
+        }
+        if (!searchLower.empty()) {
+            std::string nameLower = toLowerText(app.name);
+            std::string catLower = toLowerText(app.category);
+            std::string colLower = toLowerText(app.collectionName);
+            if (nameLower.find(searchLower) == std::string::npos
+                && catLower.find(searchLower) == std::string::npos
+                && colLower.find(searchLower) == std::string::npos) {
+                continue;
+            }
+        }
+        filteredApps.push_back(&app);
+    }
+
+    ImGui::BeginChild("AppsGridScroll", ImVec2(0.0f, 0.0f), false);
+
+    float availWidth = ImGui::GetContentRegionAvail().x;
+    int columns = std::max(1, static_cast<int>(availWidth / 155.0f));
+    float tileWidth = (availWidth - (columns - 1) * 10.0f) / static_cast<float>(columns);
+
+    int colIndex = 0;
+    std::int64_t pendingDeleteAppId = 0;
+    bool openEditModal = false;
+
+    for (const DesktopAppEntry* appPtr : filteredApps) {
+        const DesktopAppEntry& app = *appPtr;
+        if (colIndex % columns != 0) {
+            ImGui::SameLine();
+        }
+
+        ImGui::PushID(static_cast<int>(app.id));
+        ImGui::BeginChild("AppTile", ImVec2(tileWidth, 134.0f), true);
+
+        ID3D11ShaderResourceView* iconSrv = appLauncher_.getOrLoadIconTexture(app.executablePath);
+        float iconSize = 42.0f;
+        ImGui::SetCursorPosX((tileWidth - iconSize) * 0.5f);
+        if (iconSrv != nullptr) {
+            ImGui::Image(reinterpret_cast<ImTextureID>(iconSrv), ImVec2(iconSize, iconSize));
+        } else {
+            ImVec2 fallbackPos = ImGui::GetCursorScreenPos();
+            VectorIcons::drawIcon(ImGui::GetWindowDrawList(), VectorIconType::AppGridClock, fallbackPos, iconSize, IM_COL32(226, 232, 240, 255));
+            ImGui::Dummy(ImVec2(iconSize, iconSize));
+        }
+
+        if (ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+            appLauncher_.launchApplication(app.executablePath);
+        }
+
+        ImGui::TextUnformatted(app.name.c_str());
+        ImGui::TextDisabled("%s", app.category.c_str());
+
+        if (ImGui::Button("Uruchom", ImVec2(tileWidth - 78.0f, 24.0f))) {
+            appLauncher_.launchApplication(app.executablePath);
+        }
+        ImGui::SameLine();
+        if (drawIconButton("##AppColEdit", VectorIconType::PlusAdd, "Kategoria / Kolekcja", 24.0f, false)) {
+            editingAppId_ = app.id;
+            std::strncpy(editAppCategoryBuffer_, app.category.c_str(), sizeof(editAppCategoryBuffer_) - 1);
+            std::strncpy(editAppCollectionBuffer_, app.collectionName.c_str(), sizeof(editAppCollectionBuffer_) - 1);
+            openEditModal = true;
+        }
+        ImGui::SameLine();
+        if (drawIconButton("##AppRemove", VectorIconType::Trash, "Usun z listy", 24.0f, false)) {
+            pendingDeleteAppId = app.id;
+        }
+
+        ImGui::EndChild();
+        ImGui::PopID();
+        ++colIndex;
+    }
+
+    ImGui::EndChild();
+
+    if (openEditModal) {
+        ImGui::OpenPopup("EditAppCollectionModal");
+    }
+    if (pendingDeleteAppId != 0) {
+        appLauncher_.removeApplication(pendingDeleteAppId);
+    }
+}
+
+void MainWindow::renderDevLauncherModule() {
+    ImGui::TextColored(ImVec4(0.220f, 0.741f, 0.973f, 1.0f), "DEV LAUNCHER & PROJECT WORKSPACES");
+    ImGui::SameLine(ImGui::GetWindowWidth() - 180.0f);
+    if (ImGui::Button("+ Nowy Projekt", ImVec2(150.0f, 28.0f))) {
+        ImGui::OpenPopup("CreateDevProjectModal");
+    }
+    ImGui::Separator();
+
+    if (ImGui::BeginPopupModal("CreateDevProjectModal", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::TextColored(ImVec4(0.220f, 0.741f, 0.973f, 1.0f), "DODAJ PROJEKT PROGRAMISTYCZNY");
+        ImGui::Separator();
+
+        ImGui::InputText("Nazwa projektu", newProjectName_, sizeof(newProjectName_));
+        ImGui::InputText("Opis", newProjectDesc_, sizeof(newProjectDesc_));
+        ImGui::InputText("Tagi", newProjectTags_, sizeof(newProjectTags_));
+        ImGui::InputText("Folder lokalny", newProjectPath_, sizeof(newProjectPath_));
+        ImGui::SameLine();
+        if (ImGui::Button("Folder...")) {
+            std::filesystem::path folder = AppLauncher::browseForFolder(windowHandle_);
+            if (!folder.empty()) {
+                auto u8Folder = folder.u8string();
+                std::strncpy(newProjectPath_, reinterpret_cast<const char*>(u8Folder.data()), sizeof(newProjectPath_) - 1);
+            }
+        }
+        ImGui::InputText("URL Repozytorium", newProjectRepo_, sizeof(newProjectRepo_));
+
+        ImGui::Separator();
+        if (ImGui::Button("Utworz karte projektu", ImVec2(170.0f, 30.0f))) {
+            if (newProjectName_[0] != '\0') {
+                DevProject proj;
+                proj.name = newProjectName_;
+                proj.description = newProjectDesc_;
+                proj.tags = newProjectTags_;
+                proj.status = "ACTIVE";
+                proj.localPath = newProjectPath_;
+                proj.repoUrl = newProjectRepo_;
+
+                databaseManager_.insertProject(proj);
+                refreshProjectsFromDb();
+
+                newProjectName_[0] = '\0';
+                newProjectDesc_[0] = '\0';
+                newProjectPath_[0] = '\0';
+                ImGui::CloseCurrentPopup();
+            }
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Anuluj", ImVec2(100.0f, 30.0f))) {
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+
+    if (projects_.empty()) {
+        ImGui::BeginChild("EmptyProjectsCard", ImVec2(0.0f, 130.0f), true);
+        ImGui::SetCursorPosY(50.0f);
+        ImGui::TextDisabled("    Brak zapisanych projektow. Kliknij '+ Nowy Projekt', aby przypisac folder lokalny oraz repozytorium GitHub.");
+        ImGui::EndChild();
+        return;
+    }
+
+    float availWidth = ImGui::GetContentRegionAvail().x;
+    int columns = std::max(1, static_cast<int>(availWidth / 340.0f));
+    float cardWidth = (availWidth - (columns - 1) * 12.0f) / static_cast<float>(columns);
+
+    int index = 0;
+    std::int64_t pendingDeleteProjectId = 0;
+
+    for (const auto& proj : projects_) {
+        if (index % columns != 0) {
+            ImGui::SameLine();
+        }
+
+        ImGui::PushID(static_cast<int>(proj.id));
+        ImGui::BeginChild("DevProjectCard", ImVec2(cardWidth, 178.0f), true);
+
+        ImGui::TextColored(ImVec4(0.941f, 0.957f, 0.984f, 1.0f), "%s", proj.name.c_str());
+        ImGui::SameLine(cardWidth - 82.0f);
+        ImGui::TextColored(ImVec4(0.220f, 0.741f, 0.973f, 1.0f), "[%s]", proj.status.c_str());
+
+        ImGui::TextWrapped("%s", proj.description.c_str());
+        ImGui::TextColored(ImVec4(0.518f, 0.580f, 0.678f, 1.0f), "Tags: %s", proj.tags.c_str());
+        ImGui::TextDisabled("%s", proj.localPath.c_str());
+
+        ImGui::SetCursorPosY(134.0f);
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.145f, 0.388f, 0.922f, 1.00f));
+        if (ImGui::Button("Launch Workspace (VS Code + Repo)", ImVec2(cardWidth - 56.0f, 30.0f))) {
+            appLauncher_.launchDevWorkspace(proj);
+        }
+        ImGui::PopStyleColor();
+
+        ImGui::SameLine();
+        if (drawIconButton("##DelProj", VectorIconType::Trash, "Usun projekt", 30.0f, false)) {
+            pendingDeleteProjectId = proj.id;
+        }
+
+        ImGui::EndChild();
+        ImGui::PopID();
+        ++index;
+    }
+
+    if (pendingDeleteProjectId != 0) {
+        databaseManager_.deleteProject(pendingDeleteProjectId);
+        refreshProjectsFromDb();
+    }
+}
+
+void MainWindow::renderScratchpadModule(WorkspaceTab& tab) {
+    ImGui::BeginChild("NotesSidebar", ImVec2(240.0f, 0.0f), true);
+    if (ImGui::Button("+ Nowa Notatka", ImVec2(-1.0f, 30.0f))) {
+        tab.activeNoteId = 0;
+        std::strcpy(tab.noteTitleBuffer, "Nowa notatka");
+        std::fill(tab.scratchpadContent.begin(), tab.scratchpadContent.end(), '\0');
+        tab.notePinnedToOverlay = false;
+    }
+    ImGui::Separator();
+
+    std::int64_t pendingDeleteNoteId = 0;
+    for (const auto& note : savedNotes_) {
+        ImGui::PushID(static_cast<int>(note.id));
+        bool selected = (tab.activeNoteId == note.id);
+        if (selected) {
+            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.145f, 0.388f, 0.922f, 1.00f));
+        }
+        if (ImGui::Button(note.title.c_str(), ImVec2(175.0f, 28.0f))) {
+            loadNoteIntoTab(tab, note);
+        }
+        if (selected) {
+            ImGui::PopStyleColor();
+        }
+        ImGui::SameLine();
+        if (drawIconButton("##DelNote", VectorIconType::Trash, "Usun notatke", 28.0f, false)) {
+            pendingDeleteNoteId = note.id;
+        }
+        ImGui::PopID();
+    }
+
+    if (pendingDeleteNoteId != 0) {
+        databaseManager_.deleteNote(pendingDeleteNoteId);
+        if (tab.activeNoteId == pendingDeleteNoteId) {
+            tab.activeNoteId = 0;
+        }
+        refreshNotesFromDb();
+    }
+    ImGui::EndChild();
+
+    ImGui::SameLine();
+
+    ImGui::BeginChild("NoteEditorPane", ImVec2(0.0f, 0.0f), false);
+    ImGui::SetNextItemWidth(260.0f);
+    ImGui::InputText("##NoteTitle", tab.noteTitleBuffer, sizeof(tab.noteTitleBuffer));
+
+    ImGui::SameLine();
+    ImGui::Checkbox("Przypnij do Overlay", &tab.notePinnedToOverlay);
+
+    ImGui::SameLine();
+    ImGui::Checkbox("Podglad Markdown", &tab.markdownPreviewMode);
+
+    ImGui::SameLine();
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.145f, 0.388f, 0.922f, 1.00f));
+    if (ImGui::Button("Zapisz w SQLite", ImVec2(130.0f, 28.0f))) {
+        SavedNote toSave;
+        toSave.id = tab.activeNoteId;
+        toSave.title = (tab.noteTitleBuffer[0] != '\0') ? tab.noteTitleBuffer : "Bez tytulu";
+        toSave.content = tab.scratchpadContent.c_str();
+        toSave.pinnedToOverlay = tab.notePinnedToOverlay;
+        tab.activeNoteId = databaseManager_.saveNote(toSave);
+        refreshNotesFromDb();
+    }
+    ImGui::PopStyleColor();
+
+    ImGui::Separator();
+
+    if (tab.markdownPreviewMode) {
+        ImGui::BeginChild("MarkdownPreviewBox", ImVec2(0.0f, 0.0f), true);
+        std::string text = tab.scratchpadContent.c_str();
+        std::size_t lineStart = 0;
+        while (lineStart <= text.size()) {
+            std::size_t lineEnd = text.find('\n', lineStart);
+            std::string line = (lineEnd == std::string::npos)
+                ? text.substr(lineStart)
+                : text.substr(lineStart, lineEnd - lineStart);
+
+            if (line.rfind("# ", 0) == 0) {
+                ImGui::SetWindowFontScale(1.45f);
+                ImGui::TextColored(ImVec4(0.220f, 0.741f, 0.973f, 1.0f), "%s", line.substr(2).c_str());
+                ImGui::SetWindowFontScale(1.0f);
+                ImGui::Separator();
+            } else if (line.rfind("## ", 0) == 0) {
+                ImGui::SetWindowFontScale(1.22f);
+                ImGui::TextColored(ImVec4(0.580f, 0.765f, 0.992f, 1.0f), "%s", line.substr(3).c_str());
+                ImGui::SetWindowFontScale(1.0f);
+            } else if (line.rfind("- ", 0) == 0 || line.rfind("* ", 0) == 0) {
+                ImGui::Bullet();
+                ImGui::TextWrapped("%s", line.substr(2).c_str());
+            } else {
+                ImGui::TextWrapped("%s", line.c_str());
+            }
+
+            if (lineEnd == std::string::npos) {
+                break;
+            }
+            lineStart = lineEnd + 1;
+        }
+        ImGui::EndChild();
+    } else {
+        ImGui::InputTextMultiline(
+            "##ScratchpadEditor",
+            tab.scratchpadContent.data(),
+            tab.scratchpadContent.size(),
+            ImVec2(-1.0f, -1.0f)
+        );
     }
 
     ImGui::EndChild();
@@ -624,23 +1129,6 @@ void MainWindow::renderWatchdogModule() {
     ImGui::Separator();
     ImGui::TextDisabled("Milestone 3: Background RAM/CPU threshold alerts and process priority control.");
     // TODO: Implement CreateToolhelp32Snapshot and GetProcessMemoryInfo background sampler
-}
-
-void MainWindow::renderDevLauncherModule() {
-    ImGui::TextColored(ImVec4(0.220f, 0.741f, 0.973f, 1.0f), "DEV LAUNCHER");
-    ImGui::Separator();
-    ImGui::TextDisabled("Milestone 2: Project cards with 1-click VS Code & repository launch.");
-    // TODO: Implement SQLite project storage and ShellExecuteW launcher
-}
-
-void MainWindow::renderScratchpadModule(WorkspaceTab& tab) {
-    ImGui::InputTextMultiline(
-        "##ScratchpadEditor",
-        tab.scratchpadContent.data(),
-        tab.scratchpadContent.size(),
-        ImVec2(-1.0f, -1.0f)
-    );
-    // TODO: Connect real-time persistence to SQLite database
 }
 
 void MainWindow::applyWindowBounds() {

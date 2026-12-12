@@ -22,7 +22,11 @@ enum class VectorIconType {
     Deduplicator,
     WatchdogPulse,
     DevCode,
-    ScratchpadNote
+    ScratchpadNote,
+    AppGridClock,
+    RocketLaunch,
+    SearchMagnifier,
+    RefreshScan
 };
 
 class VectorIcons {

@@ -1,5 +1,7 @@
+#include "AppLauncher.hpp"
 #include "AppTheme.hpp"
 #include "ClipboardMonitor.hpp"
+#include "DatabaseManager.hpp"
 #include "MainWindow.hpp"
 
 #include <d3d11.h>
@@ -9,6 +11,7 @@
 #include <imgui_impl_win32.h>
 #include <ole2.h>
 #include <shellapi.h>
+#include <shlobj.h>
 #include <windows.h>
 #include <cstring>
 #include <string>
@@ -305,6 +308,16 @@ LRESULT WINAPI windowProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     return DefWindowProcW(hWnd, msg, wParam, lParam);
 }
 
+std::filesystem::path resolvePersistentDataDirectory() {
+    PWSTR appDataPath = nullptr;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &appDataPath))) {
+        std::filesystem::path baseDir(appDataPath);
+        CoTaskMemFree(appDataPath);
+        return baseDir / "VesperaDesk";
+    }
+    return std::filesystem::temp_directory_path() / "VesperaDeskData";
+}
+
 }
 
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
@@ -352,8 +365,8 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
         WS_POPUP | WS_THICKFRAME | WS_MINIMIZEBOX,
         120,
         120,
-        1140,
-        720,
+        1160,
+        740,
         nullptr,
         nullptr,
         windowClass.hInstance,
@@ -375,6 +388,10 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     DragAcceptFiles(windowHandle, TRUE);
     AddClipboardFormatListener(windowHandle);
     setupTrayIcon(windowHandle, g_appIcon);
+
+    std::filesystem::path dataDir = resolvePersistentDataDirectory();
+    VesperaDesk::DatabaseManager databaseManager(dataDir / "vesperadesk.db");
+    VesperaDesk::AppLauncher appLauncher(g_d3dDevice, databaseManager);
 
     std::filesystem::path shelfCachePath = std::filesystem::temp_directory_path() / "VesperaDeskShelf";
     VesperaDesk::ClipboardMonitor clipboardMonitor(shelfCachePath);
@@ -402,7 +419,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     ImGui_ImplWin32_Init(windowHandle);
     ImGui_ImplDX11_Init(g_d3dDevice, g_d3dDeviceContext);
 
-    VesperaDesk::MainWindow mainWindow(windowHandle, clipboardMonitor);
+    VesperaDesk::MainWindow mainWindow(windowHandle, clipboardMonitor, databaseManager, appLauncher);
     g_mainWindow = &mainWindow;
 
     const float clearColor[4] = { 0.039f, 0.047f, 0.059f, 1.00f };
