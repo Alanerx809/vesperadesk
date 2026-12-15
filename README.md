@@ -1,10 +1,16 @@
-<div align="center">
+ <div align="center">
 
 # VesperaDesk
 
 **A lightweight Windows desktop workspace for everyday productivity and development.**
 
 Built with **C++20**, **Win32**, **DirectX 11** and **Dear ImGui**.
+
+[![GitHub Stars](https://img.shields.io/github/stars/Alanerx809/vesperadesk?style=for-the-badge)](https://github.com/Alanerx809/vesperadesk/stargazers)
+[![GitHub Forks](https://img.shields.io/github/forks/Alanerx809/vesperadesk?style=for-the-badge)](https://github.com/Alanerx809/vesperadesk/forks)
+[![GitHub Issues](https://img.shields.io/github/issues/Alanerx809/vesperadesk?style=for-the-badge)](https://github.com/Alanerx809/vesperadesk/issues)
+[![License](https://img.shields.io/github/license/Alanerx809/vesperadesk?style=for-the-badge)](LICENSE)
+[![Last Commit](https://img.shields.io/github/last-commit/Alanerx809/vesperadesk?style=for-the-badge)](https://github.com/Alanerx809/vesperadesk/commits/main)
 
 </div>
 
@@ -22,39 +28,41 @@ The application is designed around local workflows: project shortcuts, clipboard
 
 Browse detected desktop applications, search by name or category, and organize apps into collections.
 
-![VesperaDesk - Apps & Clock](screenshots/apps-and-clock.png)
+<p align="center">
+  <img src="screenshots/apps-and-clock.png" alt="VesperaDesk - Apps & Clock" width="900">
+</p>
 
 ### Drop-Zone Shelf
 
 Keep files temporarily accessible in a drop-zone workspace, with configurable expiration and cleanup controls.
 
-![VesperaDesk - Drop-Zone Shelf](screenshots/drop-zone-shelf.png)
+<p align="center">
+  <img src="screenshots/drop-zone-shelf.png" alt="VesperaDesk - Drop-Zone Shelf" width="900">
+</p>
 
 ### Quick Notes / Scratchpad
 
 A quick place to create and manage notes, with optional Markdown preview.
 
-![VesperaDesk - Quick Notes](screenshots/quick-notes.png)
+<p align="center">
+  <img src="screenshots/quick-notes.png" alt="VesperaDesk - Quick Notes" width="900">
+</p>
 
 ### Resource Watchdog
 
 Monitor running processes and system resource usage, including CPU and RAM warning thresholds.
 
-![VesperaDesk - Resource Watchdog](screenshots/watchdog.png)
+<p align="center">
+  <img src="screenshots/watchdog.png" alt="VesperaDesk - Resource Watchdog" width="900">
+</p>
 
 ### Overlay Mode
 
 Access VesperaDesk through its compact overlay / drop-zone mode without using the full workspace window.
 
-![VesperaDesk - Overlay Mode](screenshots/overlay-mode.png)
-
-> **Screenshot files:** Put the images in the repository's `screenshots/` folder using these exact names:
->
-> - `apps-and-clock.png`
-> - `drop-zone-shelf.png`
-> - `quick-notes.png`
-> - `watchdog.png`
-> - `overlay-mode.png`
+<p align="center">
+  <img src="screenshots/overlay-mode.png" alt="VesperaDesk - Overlay Mode" width="900">
+</p>
 
 ## Features
 
@@ -150,7 +158,7 @@ github_link: https://github.com/example/repository
 
 ## License
 
-No license file is currently included in this repository. Check the project's licensing before redistributing it.
+VesperaDesk is licensed under the **MIT License**. See [LICENSE](LICENSE) for details.
 
 ---
 
